@@ -1,6 +1,8 @@
 import os
 from dotenv import load_dotenv
 from groq import Groq
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
 
 load_dotenv()
 
@@ -32,9 +34,50 @@ Rules:
 - If you are not sure about something, say so instead of guessing.
 - Reply in the language the student writes in (Hinglish is fine)."""
 
-def get_reply(history):
-    recent = history[-MAX_HISTORY:]
-    messages = [{"role": "system", "content": SYSTEM_PROMPT}] + recent
+class State(TypedDict):
+    history: list
+    reply: str
 
+def ask_llm(history, extra):
+    recent = history[-MAX_HISTORY:]
+    system = SYSTEM_PROMPT + "\n\n" + extra
+    messages = [{"role": "system", "content": system}] + recent
     response = client.chat.completions.create(model=MODEL, messages=messages)
     return response.choices[0].message.content
+
+def explain_node(state: State):
+    return {"reply": ask_llm(state["history"], "Focus: explain the concept.")}
+
+def debug_node(state: State):
+    return {"reply": ask_llm(state["history"], "Focus: debug the student's error.")}
+
+def router(state: State):
+    question = str(state["history"][-1]["content"])
+    prompt = (
+        "Classify the student's message. Reply with only one word.\n"
+        "debug = the student has broken code or an error to fix.\n"
+        "explain = the student asks about a concept or anything else."
+    )
+    response = client.chat.completions.create(
+        model=MODEL,
+        messages=[
+            {"role": "system", "content": prompt},
+            {"role": "user", "content": question},
+        ],
+    )
+    answer = response.choices[0].message.content.strip().lower()
+    if "debug" in answer:
+        return "debug"
+    return "explain"
+
+builder = StateGraph(State)
+builder.add_node("explain", explain_node)
+builder.add_node("debug", debug_node)
+builder.add_conditional_edges(START, router, ["explain", "debug"])
+builder.add_edge("explain", END)
+builder.add_edge("debug", END)
+graph = builder.compile()
+
+def get_reply(history):
+    result = graph.invoke({"history": history})
+    return result["reply"]
