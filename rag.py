@@ -1,5 +1,6 @@
 from pypdf import PdfReader
 from sentence_transformers import SentenceTransformer, util
+from functools import lru_cache
 
 model = SentenceTransformer("paraphrase-multilingual-MiniLM-L12-v2")
 
@@ -15,10 +16,15 @@ def load_pdf_chunks(path, size=120, overlap=30):
     step = size - overlap
     return [" ".join(words[i:i + size]) for i in range(0, len(words), step)]
 
+@lru_cache(maxsize=5)
+def embed_chunks(chunks):
+    print("Naye embeddings ban rahe hain...")
+    return model.encode(list(chunks))
+
 def retrieve(question, chunks, top_k=2):
     if not chunks:
         return []
-    chunk_vectors = model.encode(chunks)
+    chunk_vectors = embed_chunks(tuple(chunks))
     q_vector = model.encode(question)
     scores = util.cos_sim(q_vector, chunk_vectors)[0].tolist()
     ranked = sorted(zip(scores, chunks), reverse=True)
