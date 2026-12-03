@@ -1,0 +1,5 @@
+List Python mein ordered aur mutable collection hoti hai.
+
+Tuple ordered hota hai par immutable hota hai.
+
+Dictionary key-value pairs store karti hai.

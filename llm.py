@@ -3,12 +3,14 @@ from dotenv import load_dotenv
 from groq import Groq
 from typing import TypedDict
 from langgraph.graph import StateGraph, START, END
+from rag import load_chunks, retrieve
 
 load_dotenv()
 
 client = Groq(api_key=os.getenv("GROQ_API_KEY"))
 MODEL = os.getenv("GROQ_MODEL")
 MAX_HISTORY = 10
+CHUNKS = load_chunks("notes.txt")
 
 SYSTEM_PROMPT = SYSTEM_PROMPT = """You are an AI Coding Tutor for students learning programming.
 
@@ -46,7 +48,19 @@ def ask_llm(history, extra):
     return response.choices[0].message.content
 
 def explain_node(state: State):
-    return {"reply": ask_llm(state["history"], "Focus: explain the concept.")}
+    print("explain")
+    question = str(state["history"][-1]["content"])
+    results = retrieve(question, CHUNKS, top_k=3)
+    notes = "\n".join(chunk for score, chunk in results)
+    print(notes)
+    extra = (
+        "Focus: explain the concept.\n"
+        "Use the notes below if they are relevant. "
+        "If they do not cover the question, say 'Ye notes mein nahi hai' "
+        "and then answer from general knowledge.\n\n"
+        "Notes:\n" + notes
+    )
+    return {"reply": ask_llm(state["history"], extra)}
 
 def debug_node(state: State):
     return {"reply": ask_llm(state["history"], "Focus: debug the student's error.")}

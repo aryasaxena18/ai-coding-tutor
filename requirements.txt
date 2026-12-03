@@ -2,3 +2,4 @@ groq
 python-dotenv
 gradio
 langgraph
+sentence-transformers
