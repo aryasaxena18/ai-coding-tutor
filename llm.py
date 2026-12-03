@@ -1,7 +1,7 @@
 import os
+from typing import TypedDict
 from dotenv import load_dotenv
 from groq import Groq
-from typing import TypedDict
 from langgraph.graph import StateGraph, START, END
 from rag import load_chunks, retrieve
 
@@ -12,7 +12,7 @@ MODEL = os.getenv("GROQ_MODEL")
 MAX_HISTORY = 10
 CHUNKS = load_chunks("notes.txt")
 
-SYSTEM_PROMPT = SYSTEM_PROMPT = """You are an AI Coding Tutor for students learning programming.
+SYSTEM_PROMPT = """You are an AI Coding Tutor for students learning programming.
 
 How to teach:
 - Explain concepts in simple language, then show a small, runnable code example.
@@ -39,6 +39,7 @@ Rules:
 class State(TypedDict):
     history: list
     reply: str
+    chunks: list
 
 def ask_llm(history, extra):
     recent = history[-MAX_HISTORY:]
@@ -50,9 +51,8 @@ def ask_llm(history, extra):
 def explain_node(state: State):
     print("explain")
     question = str(state["history"][-1]["content"])
-    results = retrieve(question, CHUNKS, top_k=3)
+    results = retrieve(question, state["chunks"] or CHUNKS, top_k=3)
     notes = "\n".join(chunk for score, chunk in results)
-    print(notes)
     extra = (
         "Focus: explain the concept.\n"
         "Use the notes below if they are relevant. "
@@ -63,6 +63,7 @@ def explain_node(state: State):
     return {"reply": ask_llm(state["history"], extra)}
 
 def debug_node(state: State):
+    print("debug")
     return {"reply": ask_llm(state["history"], "Focus: debug the student's error.")}
 
 def router(state: State):
@@ -92,6 +93,6 @@ builder.add_edge("explain", END)
 builder.add_edge("debug", END)
 graph = builder.compile()
 
-def get_reply(history):
-    result = graph.invoke({"history": history})
+def get_reply(history, chunks=None):
+    result = graph.invoke({"history": history, "chunks": chunks or []})
     return result["reply"]
